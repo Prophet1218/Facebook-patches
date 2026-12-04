@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/Prophet1218/Facebook-patches/compare/v1.0.1...v1.1.0) (2026-12-04)
+
+### ✨ New Features
+
+* liquid glass tab bar for Messenger ([86455e4](https://github.com/Prophet1218/Facebook-patches/commit/86455e4a17d2f6fdb8deb56f7cb6ee14fb6da05b))
+
 ## [1.0.1](https://github.com/Prophet1218/Facebook-patches/compare/v1.0.0...v1.0.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
