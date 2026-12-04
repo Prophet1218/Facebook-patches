@@ -112,27 +112,31 @@ abstract class TabSource {
         int w = src.getWidth(), h = src.getHeight();
         int[] px = new int[w * h];
         src.getPixels(px, 0, w, 0, 0, w, h);
-        // the background: the median brightness along the picture's edge
-        int[] edge = new int[2 * (w + h)];
+        // the background: the median brightness of the bar's fill. Only solid enough pixels count:
+        // past a floating bar's rounded ends (or through a see-through bar) the picture is clear.
+        int[] fill = new int[w * h];
         int n = 0;
-        for (int x = 0; x < w; x++) { edge[n++] = value(px[x]); edge[n++] = value(px[(h - 1) * w + x]); }
-        for (int y = 0; y < h; y++) { edge[n++] = value(px[y * w]); edge[n++] = value(px[y * w + w - 1]); }
-        java.util.Arrays.sort(edge, 0, n);
-        int bg = edge[n / 2];
+        for (int i = 0; i < px.length; i += 3) if (Color.alpha(px[i]) >= 96) fill[n++] = value(px[i]);
+        if (n == 0) return crop(src);
+        java.util.Arrays.sort(fill, 0, n);
+        // most of a tab is fill, the icon is the small rest: the fill is the most common brightness
+        int bg = fill[n / 2];
         boolean dark = bg < 128;
-        // the brightest (dark bar) or darkest (light bar) inner pixels are the icon
+        // the brightest (dark bar) or darkest (light bar) pixels are the icon
         int far = dark ? 0 : 255;
         for (int p : px) {
+            if (Color.alpha(p) < 96) continue;
             int v = value(p);
             if (dark ? v > far : v < far) far = v;
         }
-        float span = Math.max(40f, Math.abs(far - bg) - 12f);
+        float span = Math.max(40f, Math.abs(far - bg) - 16f);
         for (int i = 0; i < px.length; i++) {
             int p = px[i];
+            if (Color.alpha(p) < 96) { px[i] = 0; continue; }
             int v = value(p);
-            float a = ((dark ? v - bg : bg - v) - 12f) / span;
+            float a = ((dark ? v - bg : bg - v) - 16f) / span;
             if (Color.red(p) > 170 && Color.red(p) - Color.green(p) > 90) a = 1f;  // a badge
-            a = Math.max(0f, Math.min(1f, a)) * (Color.alpha(p) / 255f);
+            a = Math.max(0f, Math.min(1f, a));
             px[i] = Color.argb(Math.round(a * 255), Color.red(p), Color.green(p), Color.blue(p));
         }
         return crop(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888));
