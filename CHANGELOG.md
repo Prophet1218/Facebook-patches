@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/Prophet1218/Facebook-patches/compare/v1.2.0...v1.2.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* reach the navigation bar however Messenger keeps its room ([068f59c](https://github.com/Prophet1218/Facebook-patches/commit/068f59c4e49980327da99a2e689da49584020310))
+
 ## [1.2.0](https://github.com/Prophet1218/Facebook-patches/compare/v1.1.2...v1.2.0) (2026-12-04)
 
 ### ✨ New Features
