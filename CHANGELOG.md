@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/Prophet1218/Facebook-patches/compare/v1.1.1...v1.1.2) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* clean Messenger tab icons over a see-through or rounded floating bar ([badf7ac](https://github.com/Prophet1218/Facebook-patches/commit/badf7acc61df0d558a7b5b03f49ae993f02a2edc))
+
 ## [1.1.1](https://github.com/Prophet1218/Facebook-patches/compare/v1.1.0...v1.1.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
