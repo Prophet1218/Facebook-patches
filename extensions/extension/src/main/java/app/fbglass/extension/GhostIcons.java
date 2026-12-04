@@ -63,9 +63,12 @@ final class GhostIcons extends View {
         canvas.clipPath(path);
         canvas.scale(magnify, magnify, (cl + cr) / 2f, (ct + cb) / 2f);
         for (View v : icons) {
-            if (!v.isAttachedToWindow() || v.getWidth() == 0) continue;
+            if (!v.isAttachedToWindow() || v.getWidth() == 0 || v.getVisibility() != View.VISIBLE) continue;
+            float a = v.getAlpha();
+            if (a <= 0.004f) continue;
             v.getLocationInWindow(loc);
-            int s2 = canvas.save();
+            // View.draw leaves out the view's own alpha (its parent applies it), so it goes on here
+            int s2 = a < 0.996f ? canvas.saveLayerAlpha(null, Math.round(a * 255)) : canvas.save();
             canvas.translate(loc[0] - own[0], loc[1] - own[1]);
             canvas.scale(scaleX(v), scaleY(v));
             v.draw(canvas);

@@ -108,7 +108,11 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
     private View capsule;
     private LinearLayout items;
     private final List<View> itemViews = new ArrayList<>();
+    /** Each tab's icon as Facebook draws it unselected (outline) and selected (filled). */
     private final List<ImageView> icons = new ArrayList<>();
+    private final List<ImageView> iconsOn = new ArrayList<>();
+    private final List<Bitmap> offBmp = new ArrayList<>();
+    private final List<Bitmap> onBmp = new ArrayList<>();
     private final List<ImageView> badges = new ArrayList<>();
     private final List<ImageView> halos = new ArrayList<>();
     private final List<Boolean> tinted = new ArrayList<>();
@@ -385,24 +389,41 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
         return sum / n > 128;
     }
 
-    /** Takes the tab icons again (selection changed, a badge came or went). */
+    /**
+     * Takes the tab icons again (selection changed, a badge came or went). Each picture is kept as
+     * that tab's selected or unselected form, by what Facebook shows for it now, so a later switch
+     * can fade between the two forms right away, with the capsule, instead of waiting for Facebook.
+     */
     private void refreshIcons() {
         if (icons.size() != fbTabs.size()) return;
+        int sel = fbSelected();
         for (int i = 0; i < fbTabs.size(); i++) {
             View tab = fbTabs.get(i);
             if (tab.getWidth() == 0 || tab.getHeight() == 0) continue;
-            Bitmap bm = snapshot(tab);
-            setIcon(i, bm);
+            setIcon(i, snapshot(tab), i == sel);
         }
         visuals();
     }
 
-    private void setIcon(int i, Bitmap bm) {
+    private void setIcon(int i, Bitmap bm, boolean on) {
         boolean pic = picture(bm);
         Bitmap[] parts = pic ? new Bitmap[]{bm, null} : split(bm);
-        ImageView iv = icons.get(i), halo = halos.get(i), badge = badges.get(i);
-        iv.setImageDrawable(new BitmapDrawable(act.getResources(), parts[0]));
-        halo.setImageDrawable(new BitmapDrawable(act.getResources(), parts[0]));
+        Bitmap had = on ? onBmp.get(i) : offBmp.get(i);
+        if (on) onBmp.set(i, parts[0]);
+        else offBmp.set(i, parts[0]);
+        if (had == null || !had.sameAs(parts[0])) saveForm(i, parts[0], on);
+        showForms(i, parts, pic);
+    }
+
+    /** Puts tab [i]'s stored forms (and the badge in [parts], if any) on its views. */
+    private void showForms(int i, Bitmap[] parts, boolean pic) {
+        // a form not seen yet borrows the other one
+        Bitmap off = offBmp.get(i) != null ? offBmp.get(i) : parts[0];
+        Bitmap onb = onBmp.get(i) != null ? onBmp.get(i) : parts[0];
+        ImageView iv = icons.get(i), ivOn = iconsOn.get(i), halo = halos.get(i), badge = badges.get(i);
+        iv.setImageDrawable(new BitmapDrawable(act.getResources(), off));
+        ivOn.setImageDrawable(new BitmapDrawable(act.getResources(), onb));
+        halo.setImageDrawable(new BitmapDrawable(act.getResources(), onb));
         if (parts[1] != null) {
             badge.setImageDrawable(new BitmapDrawable(act.getResources(), parts[1]));
             badge.setVisibility(View.VISIBLE);
@@ -413,13 +434,53 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
         tinted.set(i, !pic);
         int size = dp(pic ? 28 : 26);
         // the icon keeps its own proportions; the box is a square around the larger side
-        for (View v : new View[]{iv, halo, badge}) {
+        for (View v : new View[]{iv, ivOn, halo, badge}) {
             ViewGroup.LayoutParams lp = v.getLayoutParams();
             if (lp.width != size || lp.height != size) {
                 lp.width = size;
                 lp.height = size;
                 v.setLayoutParams(lp);
             }
+        }
+    }
+
+    /**
+     * Each form is also kept on disk, by the tab's name and the theme, so after a restart the
+     * first switch already has the form of the tab Facebook opened on.
+     */
+    private java.io.File formFile(int i, boolean on) {
+        CharSequence cd = fbTabs.get(i).getContentDescription();
+        String name = (cd == null ? "tab" + i : Integer.toHexString(cd.toString().hashCode()))
+            + "_" + (night ? "d" : "l") + "_" + (on ? "on" : "off") + ".png";
+        java.io.File dir = new java.io.File(act.getCacheDir(), "fbglass_icons");
+        if (!dir.isDirectory()) dir.mkdirs();
+        return new java.io.File(dir, name);
+    }
+
+    private void saveForm(int i, Bitmap bm, boolean on) {
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(formFile(i, on))) {
+            bm.compress(Bitmap.CompressFormat.PNG, 100, out);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Fills in a form of tab [i] not seen in this run from the one kept on disk. */
+    private void loadMissingForm(int i) {
+        try {
+            boolean on = onBmp.get(i) == null;
+            if (!on && offBmp.get(i) != null) return;
+            java.io.File f = formFile(i, on);
+            if (!f.isFile()) return;
+            Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            if (bm == null) return;
+            bm = bm.copy(Bitmap.Config.ARGB_8888, false);
+            if (on) onBmp.set(i, bm);
+            else offBmp.set(i, bm);
+            Bitmap other = on ? offBmp.get(i) : onBmp.get(i);
+            Drawable badgeNow = badges.get(i).getDrawable();
+            Bitmap badgeBm = badgeNow instanceof BitmapDrawable ? ((BitmapDrawable) badgeNow).getBitmap() : null;
+            showForms(i, new Bitmap[]{other, badgeBm}, !tinted.get(i));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -490,6 +551,10 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
             ImageView iv = new ImageView(act);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             item.addView(iv, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+            ImageView ivOn = new ImageView(act);
+            ivOn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            ivOn.setAlpha(0f);
+            item.addView(ivOn, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
             ImageView badge = new ImageView(act);
             badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
             badge.setVisibility(View.GONE);
@@ -497,15 +562,19 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
             items.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             itemViews.add(item);
             icons.add(iv);
+            iconsOn.add(ivOn);
+            offBmp.add(null);
+            onBmp.add(null);
             halos.add(halo);
             badges.add(badge);
             tinted.add(true);
-            setIcon(i, shots.get(i));
+            setIcon(i, shots.get(i), i == selected);
+            loadMissingForm(i);
         }
         // the icons as seen through the pressed drop, magnified
         ghostIcons = new GhostIcons(act);
         List<View> ghosts = new ArrayList<>();
-        for (int i = 0; i < icons.size(); i++) { ghosts.add(icons.get(i)); ghosts.add(badges.get(i)); }
+        for (int i = 0; i < icons.size(); i++) { ghosts.add(icons.get(i)); ghosts.add(iconsOn.get(i)); ghosts.add(badges.get(i)); }
         ghostIcons.icons = ghosts;
         glassBar.addView(ghostIcons, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         items.setOnTouchListener((v, ev) -> {
@@ -607,8 +676,9 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
             if (s >= 0 && s != selected) {
                 selected = s;
                 placeCapsule(true);
-                // Facebook swaps the icon to its filled form a moment after selecting
-                nextRefresh = Math.min(nextRefresh, now + 150);
+                // the stored forms cover the switch; the new pictures are taken once Facebook's
+                // own icon change has finished
+                nextRefresh = Math.min(nextRefresh, now + 600);
             }
         }
         if (now >= nextRefresh && pressP < 0.01f && fbShown) {
@@ -822,13 +892,21 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
             View item = itemViews.get(i);
             item.setScaleX(s);
             item.setScaleY(s);
-            ImageView iv = icons.get(i), halo = halos.get(i);
+            ImageView iv = icons.get(i), ivOn = iconsOn.get(i), halo = halos.get(i);
+            // the filled form comes in as the capsule arrives and goes as it leaves
+            float fill = near * near * (3f - 2f * near);
+            boolean two = onBmp.get(i) != null && offBmp.get(i) != null;
+            iv.setAlpha(two ? 1f - fill : 1f);
+            ivOn.setAlpha(two ? fill : 0f);
             if (tinted.get(i)) {
-                iv.setColorFilter(blend(dim, glow, near), PorterDuff.Mode.SRC_IN);
+                int c = blend(dim, glow, near);
+                iv.setColorFilter(c, PorterDuff.Mode.SRC_IN);
+                ivOn.setColorFilter(c, PorterDuff.Mode.SRC_IN);
                 halo.setColorFilter(glow, PorterDuff.Mode.SRC_IN);
                 halo.setAlpha(near * (night ? 0.95f : 0.45f));
             } else {
                 iv.clearColorFilter();
+                ivOn.clearColorFilter();
                 halo.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
                 halo.setAlpha(near * 0.8f);
             }
@@ -847,6 +925,7 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
             ghostIcons.on = g;
             ghostIcons.magnify = 1f + 0.1f * Math.min(1.2f, p);
             for (ImageView iv : icons) GhostIcons.cutUnder(iv, ghostIcons.capWin, g, cutTmp);
+            for (ImageView iv : iconsOn) GhostIcons.cutUnder(iv, ghostIcons.capWin, g, cutTmp);
             for (ImageView bv : badges) GhostIcons.cutUnder(bv, ghostIcons.capWin, g, cutTmp);
             ghostIcons.invalidate();
         }
@@ -921,7 +1000,7 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
                 } catch (Throwable t) {
                     Log.e(TAG, "tab click", t);
                 }
-                nextRefresh = Math.min(nextRefresh, android.os.SystemClock.uptimeMillis() + 150);
+                nextRefresh = Math.min(nextRefresh, android.os.SystemClock.uptimeMillis() + 600);
                 startCapsule();
                 break;
             }
@@ -965,6 +1044,9 @@ public final class FbGlass implements ViewTreeObserver.OnPreDrawListener {
         pressTarget = 0f;
         itemViews.clear();
         icons.clear();
+        iconsOn.clear();
+        offBmp.clear();
+        onBmp.clear();
         halos.clear();
         badges.clear();
         tinted.clear();
