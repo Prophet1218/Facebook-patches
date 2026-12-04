@@ -205,13 +205,122 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     /** Makes the app's bar invisible. It keeps its size and place, so the app's layout is untouched. */
     private void fold() {
         if (hiddenView != null && hiddenView.getAlpha() != 0f) hiddenView.setAlpha(0f);
-        if (src != null) src.keepOutOfWay(d);
+        if (src != null) {
+            src.keepOutOfWay(d);
+            if (src.underNavBar()) openNavBar();
+        }
     }
 
     /** Gives the app back its bar as it was. */
     private void unfold(TabSource s, View h) {
         if (h != null) h.setAlpha(barAlpha);
         if (s != null) s.putBack();
+        closeNavBar();
+    }
+
+    // ------------------------------------------------------------------ the page under the navigation bar
+
+    private boolean navColorSaved = false;
+    private int navColor;
+    private boolean navContrast;
+    /** The app's own strip painted under the navigation bar, made invisible, with its alpha before. */
+    private View navStrip;
+    private float navStripAlpha = 1f;
+    /** The page's column, let down to the window's bottom, and the inset it kept before. */
+    private View column;
+    private int columnMargin = -1, columnPadding = -1;
+
+    /**
+     * Lets the page run under the system's navigation bar: the window's navigation bar goes clear,
+     * the strip the app paints under it goes invisible, and the column holding the page and the
+     * app's bar gives up the inset it kept for the navigation bar. Checked every frame, since the
+     * app may put an inset back when the window's insets change.
+     */
+    private void openNavBar() {
+        int nav = navBottom();
+        if (nav <= 0) return;
+        android.view.Window w = act.getWindow();
+        if (!navColorSaved) {
+            navColorSaved = true;
+            navColor = w.getNavigationBarColor();
+            if (Build.VERSION.SDK_INT >= 29) navContrast = w.isNavigationBarContrastEnforced();
+        }
+        if (w.getNavigationBarColor() != Color.TRANSPARENT) w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29 && w.isNavigationBarContrastEnforced()) w.setNavigationBarContrastEnforced(false);
+        if (!(content instanceof ViewGroup)) return;
+        ViewGroup page = (ViewGroup) content;
+        int slack = dp(2);
+        // the strip: a full-width view of the content sitting just where the navigation bar is
+        if (navStrip == null || navStrip.getParent() != page) {
+            navStrip = null;
+            for (int i = 0; i < page.getChildCount(); i++) {
+                View c = page.getChildAt(i);
+                if (c.getHeight() > 0 && Math.abs(c.getHeight() - nav) <= slack && c.getWidth() >= decor.getWidth() * 0.9f
+                    && Math.abs(c.getBottom() - page.getHeight()) <= slack) {
+                    navStrip = c;
+                    navStripAlpha = c.getAlpha() > 0f ? c.getAlpha() : 1f;
+                    break;
+                }
+            }
+        }
+        if (navStrip != null && navStrip.getAlpha() != 0f) navStrip.setAlpha(0f);
+        // the column: the content's child holding the app's bar
+        View col = null;
+        for (View v = src.anchor(); v != null && v.getParent() instanceof View; v = (View) v.getParent()) {
+            if (v.getParent() == page) { col = v; break; }
+        }
+        if (col == null) return;
+        if (col != column) {
+            closeColumn();
+            column = col;
+            columnMargin = -1;
+            columnPadding = -1;
+        }
+        if (col.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) col.getLayoutParams();
+            if (lp.bottomMargin > 0 && Math.abs(lp.bottomMargin - nav) <= slack) {
+                if (columnMargin < 0) columnMargin = lp.bottomMargin;
+                lp.bottomMargin = 0;
+                col.setLayoutParams(lp);
+            }
+        }
+        if (col.getPaddingBottom() > 0 && Math.abs(col.getPaddingBottom() - nav) <= slack) {
+            if (columnPadding < 0) columnPadding = col.getPaddingBottom();
+            col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), 0);
+        }
+    }
+
+    private void closeColumn() {
+        View col = column;
+        if (col == null) return;
+        try {
+            if (columnMargin >= 0 && col.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) col.getLayoutParams();
+                lp.bottomMargin = columnMargin;
+                col.setLayoutParams(lp);
+            }
+            if (columnPadding >= 0) col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), columnPadding);
+        } catch (Throwable ignored) {
+        }
+        column = null;
+        columnMargin = -1;
+        columnPadding = -1;
+    }
+
+    /** Puts the navigation bar's strip back as the app had it. */
+    private void closeNavBar() {
+        try {
+            if (navColorSaved) {
+                android.view.Window w = act.getWindow();
+                w.setNavigationBarColor(navColor);
+                if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(navContrast);
+                navColorSaved = false;
+            }
+            if (navStrip != null) navStrip.setAlpha(navStripAlpha);
+        } catch (Throwable ignored) {
+        }
+        navStrip = null;
+        closeColumn();
     }
 
     private void dump() {

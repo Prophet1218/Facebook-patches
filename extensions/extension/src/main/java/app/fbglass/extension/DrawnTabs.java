@@ -81,6 +81,20 @@ final class DrawnTabs extends TabSource {
         return cd == null ? "drawn" + i : Integer.toHexString(cd.toString().hashCode());
     }
 
+    private int scanFrames = 0;
+
+    @Override
+    void keepOutOfWay(float density) {
+        // the floating bar already sits over the chats; the page now also runs under the
+        // navigation bar, so the lists keep that much more room below their last row
+        if (scanFrames++ % 20 != 0) return;
+        View page = bar.getRootView().findViewById(android.R.id.content);
+        if (page != null) padLists(page, navHeight(bar));
+    }
+
+    @Override
+    boolean underNavBar() { return true; }
+
     @Override
     boolean attached() {
         return bar.isAttachedToWindow() && bar.getAccessibilityNodeProvider() != null;

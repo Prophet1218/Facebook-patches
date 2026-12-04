@@ -42,8 +42,6 @@ final class ViewTabs extends TabSource {
     /** The page above the bar, stretched down under it, and its margin before. */
     private View page;
     private int pageMargin;
-    /** The lists in the page given room to scroll their last rows up above the glass bar, with their padding before. */
-    private final java.util.WeakHashMap<View, int[]> padded = new java.util.WeakHashMap<>();
     private int scanFrames = 0;
 
     @Override
@@ -76,24 +74,7 @@ final class ViewTabs extends TabSource {
             page.setLayoutParams(lp);
         }
         // pages are swapped in on each tab: look for new lists now and then
-        if (scanFrames++ % 20 == 0) padLists(page, room + Math.round(16 * density));
-    }
-
-    private void padLists(View v, int extra) {
-        if (v.getVisibility() == View.GONE) return;
-        if (v.getClass().getName().contains("RecyclerView") || v instanceof android.widget.AbsListView
-            || v instanceof android.widget.ScrollView) {
-            if (!padded.containsKey(v)) {
-                padded.put(v, new int[]{v.getPaddingBottom(), ((ViewGroup) v).getClipToPadding() ? 1 : 0});
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + extra);
-                ((ViewGroup) v).setClipToPadding(false);
-            }
-            return;
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), extra);
-        }
+        if (scanFrames++ % 20 == 0) padLists(page, room + navHeight(bar) + Math.round(16 * density));
     }
 
     @Override
@@ -109,16 +90,13 @@ final class ViewTabs extends TabSource {
                 page.setLayoutParams(lp);
                 page = null;
             }
-            for (java.util.Map.Entry<View, int[]> e : padded.entrySet()) {
-                View v = e.getKey();
-                if (v == null) continue;
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), e.getValue()[0]);
-                ((ViewGroup) v).setClipToPadding(e.getValue()[1] == 1);
-            }
-            padded.clear();
         } catch (Throwable ignored) {
         }
+        putBackLists();
     }
+
+    @Override
+    boolean underNavBar() { return key; }
 
     @Override
     int selected() {

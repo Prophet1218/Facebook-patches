@@ -49,7 +49,54 @@ abstract class TabSource {
     void keepOutOfWay(float density) { }
 
     /** Undoes [keepOutOfWay]. */
-    void putBack() { }
+    void putBack() { putBackLists(); }
+
+    /** Whether the page may run down under the system's navigation bar too (the app paints that strip itself). */
+    boolean underNavBar() { return false; }
+
+    /** The window's navigation bar height, for the room lists keep below their last row. */
+    static int navHeight(View v) {
+        android.view.WindowInsets in = v.getRootWindowInsets();
+        if (in == null) return 0;
+        if (android.os.Build.VERSION.SDK_INT >= 30) return in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+        return in.getSystemWindowInsetBottom();
+    }
+
+    // ------------------------------------------------------------------ lists scrolling under the glass bar
+
+    /** The lists given room to scroll their last rows up above the glass bar, with their padding before. */
+    private final java.util.WeakHashMap<View, int[]> padded = new java.util.WeakHashMap<>();
+
+    /** Gives every list in [v] not seen yet [extra] room below its last row, drawn through (no clipping). */
+    void padLists(View v, int extra) {
+        if (v.getVisibility() == View.GONE) return;
+        if (v.getClass().getName().contains("RecyclerView") || v instanceof android.widget.AbsListView
+            || v instanceof android.widget.ScrollView) {
+            if (!padded.containsKey(v)) {
+                padded.put(v, new int[]{v.getPaddingBottom(), ((ViewGroup) v).getClipToPadding() ? 1 : 0});
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + extra);
+                ((ViewGroup) v).setClipToPadding(false);
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), extra);
+        }
+    }
+
+    void putBackLists() {
+        try {
+            for (java.util.Map.Entry<View, int[]> e : padded.entrySet()) {
+                View v = e.getKey();
+                if (v == null) continue;
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), e.getValue()[0]);
+                ((ViewGroup) v).setClipToPadding(e.getValue()[1] == 1);
+            }
+        } catch (Throwable ignored) {
+        }
+        padded.clear();
+    }
 
     // ------------------------------------------------------------------ shared helpers
 
