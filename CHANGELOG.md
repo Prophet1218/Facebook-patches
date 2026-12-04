@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/Prophet1218/Facebook-patches/compare/v1.1.0...v1.1.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* chats run under the glass bar on Messenger's plain tab bar ([faabcb9](https://github.com/Prophet1218/Facebook-patches/commit/faabcb99cc1350d86d58fa7f51fc0f065d87f4f1))
+
 ## [1.1.0](https://github.com/Prophet1218/Facebook-patches/compare/v1.0.1...v1.1.0) (2026-12-04)
 
 ### ✨ New Features
