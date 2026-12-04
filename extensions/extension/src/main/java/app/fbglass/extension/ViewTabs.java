@@ -13,7 +13,10 @@ import java.util.List;
 final class ViewTabs extends TabSource {
     private final View row, bar;
     private final List<View> tabs;
-    /** Whether a tab drawn as one picture over a solid fill gets its icon lifted off the fill. */
+    /**
+     * Whether a tab drawn as one picture over a solid fill gets its icon lifted off the fill, and
+     * the bar's row is given to the page (Messenger's plain bar sits below the chats, not over them).
+     */
     private final boolean key;
 
     ViewTabs(View row, View bar, List<View> tabs, boolean key) {
@@ -32,6 +35,89 @@ final class ViewTabs extends TabSource {
         if (!super.attached()) return false;
         for (View t : tabs) if (!t.isAttachedToWindow()) return false;
         return true;
+    }
+
+    // ------------------------------------------------------------------ giving the bar's row to the page
+
+    /** The page above the bar, stretched down under it, and its margin before. */
+    private View page;
+    private int pageMargin;
+    /** The lists in the page given room to scroll their last rows up above the glass bar, with their padding before. */
+    private final java.util.WeakHashMap<View, int[]> padded = new java.util.WeakHashMap<>();
+    private int scanFrames = 0;
+
+    @Override
+    void keepOutOfWay(float density) {
+        if (!key) return;
+        // the app's bar keeps its place, but it must not take taps around the glass bar
+        if (bar.getTag(0x7f0fb6a5) == null) {
+            bar.setTag(0x7f0fb6a5, Boolean.TRUE);
+            bar.setOnTouchListener((v, ev) -> true);
+        }
+        int room = bar.getHeight();
+        if (room <= 0 || !(bar.getParent() instanceof android.widget.LinearLayout)) return;
+        android.widget.LinearLayout col = (android.widget.LinearLayout) bar.getParent();
+        if (col.getOrientation() != android.widget.LinearLayout.VERTICAL) return;
+        if (page == null || page.getParent() != col) {
+            // the tallest shown view above the bar in the same column
+            View best = null;
+            for (int i = 0; i < col.getChildCount(); i++) {
+                View c = col.getChildAt(i);
+                if (c == bar) break;
+                if (c.getVisibility() == View.VISIBLE && (best == null || c.getHeight() > best.getHeight())) best = c;
+            }
+            if (best == null || !(best.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+            page = best;
+            pageMargin = ((ViewGroup.MarginLayoutParams) best.getLayoutParams()).bottomMargin;
+        }
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) page.getLayoutParams();
+        if (lp.bottomMargin != pageMargin - room) {
+            lp.bottomMargin = pageMargin - room;
+            page.setLayoutParams(lp);
+        }
+        // pages are swapped in on each tab: look for new lists now and then
+        if (scanFrames++ % 20 == 0) padLists(page, room + Math.round(16 * density));
+    }
+
+    private void padLists(View v, int extra) {
+        if (v.getVisibility() == View.GONE) return;
+        if (v.getClass().getName().contains("RecyclerView") || v instanceof android.widget.AbsListView
+            || v instanceof android.widget.ScrollView) {
+            if (!padded.containsKey(v)) {
+                padded.put(v, new int[]{v.getPaddingBottom(), ((ViewGroup) v).getClipToPadding() ? 1 : 0});
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + extra);
+                ((ViewGroup) v).setClipToPadding(false);
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), extra);
+        }
+    }
+
+    @Override
+    void putBack() {
+        try {
+            if (bar.getTag(0x7f0fb6a5) != null) {
+                bar.setOnTouchListener(null);
+                bar.setTag(0x7f0fb6a5, null);
+            }
+            if (page != null) {
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) page.getLayoutParams();
+                lp.bottomMargin = pageMargin;
+                page.setLayoutParams(lp);
+                page = null;
+            }
+            for (java.util.Map.Entry<View, int[]> e : padded.entrySet()) {
+                View v = e.getKey();
+                if (v == null) continue;
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), e.getValue()[0]);
+                ((ViewGroup) v).setClipToPadding(e.getValue()[1] == 1);
+            }
+            padded.clear();
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

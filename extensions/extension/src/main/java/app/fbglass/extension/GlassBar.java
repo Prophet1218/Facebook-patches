@@ -205,6 +205,13 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     /** Makes the app's bar invisible. It keeps its size and place, so the app's layout is untouched. */
     private void fold() {
         if (hiddenView != null && hiddenView.getAlpha() != 0f) hiddenView.setAlpha(0f);
+        if (src != null) src.keepOutOfWay(d);
+    }
+
+    /** Gives the app back its bar as it was. */
+    private void unfold(TabSource s, View h) {
+        if (h != null) h.setAlpha(barAlpha);
+        if (s != null) s.putBack();
     }
 
     private void dump() {
@@ -524,7 +531,7 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
         View row = src.anchor();
         if (!atBottom(row) && row.getTranslationY() == 0f && row.isShown()) {
             // the tab bar moved to the top: that one stays the app's
-            if (hiddenView.getAlpha() == 0f) hiddenView.setAlpha(barAlpha);
+            if (hiddenView.getAlpha() == 0f) unfold(src, hiddenView);
             hideDock();
             return;
         }
@@ -596,7 +603,7 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
         View a = ns.anchor();
         if (a.getWidth() == 0 || a.getHeight() == 0 || ns.count() < 3) return false;
         View nh = ns.hidden();
-        if (hiddenView != null && nh != hiddenView) hiddenView.setAlpha(barAlpha);
+        if (hiddenView != null && nh != hiddenView) unfold(src, hiddenView);
         if (ns.count() != itemViews.size()) {
             // a different set of tabs: build the glass bar again from the new icons
             removeGlass();
@@ -899,7 +906,7 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     private void restore() {
         failed = true;
         try {
-            if (hiddenView != null) hiddenView.setAlpha(barAlpha);
+            unfold(src, hiddenView);
         } catch (Throwable ignored) { }
         removeGlass();
         try { if (decor != null) decor.getViewTreeObserver().removeOnPreDrawListener(this); } catch (Throwable ignored) { }

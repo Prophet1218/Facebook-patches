@@ -42,6 +42,15 @@ abstract class TabSource {
         return anchor().isAttachedToWindow() && hidden().isAttachedToWindow();
     }
 
+    /**
+     * Called every frame while the glass bar stands in for the app's bar (after it was made
+     * invisible): a bar that takes up its own row can give that room to the page here.
+     */
+    void keepOutOfWay(float density) { }
+
+    /** Undoes [keepOutOfWay]. */
+    void putBack() { }
+
     // ------------------------------------------------------------------ shared helpers
 
     /** [full] cropped to its pixels that are drawn. */
