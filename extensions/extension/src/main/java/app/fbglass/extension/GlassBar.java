@@ -51,6 +51,8 @@ import java.util.WeakHashMap;
  */
 public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     private static final String TAG = "FbGlass";
+    /** Raised when a new patch version should write the view dump again. */
+    private static final int DUMP_REV = 3;
     private static final WeakHashMap<Activity, GlassBar> INSTANCES = new WeakHashMap<>();
 
     /**
@@ -196,10 +198,11 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
         if (!atBottom(a) || src.count() < 3) return;
         hiddenView = src.hidden();
         barAlpha = hiddenView.getAlpha() > 0f ? hiddenView.getAlpha() : 1f;
-        dump();
         buildGlass();
         fold();
         installed = true;
+        // the dump shows the screen as the glass bar left it
+        decor.postDelayed(() -> safe(this::dump), 3000);
     }
 
     /** Makes the app's bar invisible. It keeps its size and place, so the app's layout is untouched. */
@@ -228,7 +231,7 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     private float navStripAlpha = 1f;
     /** The page's column, let down to the window's bottom, and the inset it kept before. */
     private View column;
-    private int columnMargin = -1, columnPadding = -1;
+    private int columnMargin = -1, columnPadding = -1, columnHeight = Integer.MIN_VALUE;
 
     /**
      * Lets the page run under the system's navigation bar: the window's navigation bar goes clear,
@@ -275,22 +278,46 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
             column = col;
             columnMargin = -1;
             columnPadding = -1;
+            columnHeight = Integer.MIN_VALUE;
         }
-        if (col.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) col.getLayoutParams();
-            if (lp.bottomMargin > 0 && Math.abs(lp.bottomMargin - nav) <= slack) {
-                if (columnMargin < 0) columnMargin = lp.bottomMargin;
-                lp.bottomMargin = 0;
-                col.setLayoutParams(lp);
+        ViewGroup.LayoutParams lp = col.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
+            if (m.bottomMargin > 0 && Math.abs(m.bottomMargin - nav) <= slack) {
+                if (columnMargin < 0) columnMargin = m.bottomMargin;
+                m.bottomMargin = 0;
+                col.setLayoutParams(m);
+                return;
             }
         }
         if (col.getPaddingBottom() > 0 && Math.abs(col.getPaddingBottom() - nav) <= slack) {
             if (columnPadding < 0) columnPadding = col.getPaddingBottom();
             col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), 0);
+            return;
+        }
+        // otherwise the column stops short of the window's bottom by the navigation bar's height
+        // some other way (a set height, a parent's inset): it is made that much taller
+        if (page.getPaddingBottom() > 0 && Math.abs(page.getPaddingBottom() - nav) <= slack) {
+            if (pagePadding < 0) pagePadding = page.getPaddingBottom();
+            page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), 0);
+            return;
+        }
+        if (col.isLayoutRequested()) return;
+        int gap = page.getHeight() - page.getPaddingBottom() - col.getBottom();
+        if (lp != null && gap > 0 && Math.abs(gap - nav) <= slack) {
+            if (columnHeight == Integer.MIN_VALUE) columnHeight = lp.height;
+            lp.height = col.getHeight() + gap;
+            col.setLayoutParams(lp);
         }
     }
 
+    private int pagePadding = -1;
+
     private void closeColumn() {
+        if (pagePadding >= 0 && content != null) {
+            content.setPadding(content.getPaddingLeft(), content.getPaddingTop(), content.getPaddingRight(), pagePadding);
+            pagePadding = -1;
+        }
         View col = column;
         if (col == null) return;
         try {
@@ -300,11 +327,16 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
                 col.setLayoutParams(lp);
             }
             if (columnPadding >= 0) col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), columnPadding);
+            if (columnHeight != Integer.MIN_VALUE && col.getLayoutParams() != null) {
+                col.getLayoutParams().height = columnHeight;
+                col.setLayoutParams(col.getLayoutParams());
+            }
         } catch (Throwable ignored) {
         }
         column = null;
         columnMargin = -1;
         columnPadding = -1;
+        columnHeight = Integer.MIN_VALUE;
     }
 
     /** Puts the navigation bar's strip back as the app had it. */
@@ -326,11 +358,13 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
     private void dump() {
         try {
             SharedPreferences sp = act.getSharedPreferences("fbglass", 0);
-            String key = "dumped_" + act.getPackageManager().getPackageInfo(act.getPackageName(), 0).versionName;
+            String key = "dumped" + DUMP_REV + "_" + act.getPackageManager().getPackageInfo(act.getPackageName(), 0).versionName;
             if (sp.getBoolean(key, false)) return;
             sp.edit().putBoolean(key, true).apply();
             ViewDump.write(act, decor, "source=" + src.getClass().getSimpleName() + " tabs=" + src.count()
-                + " anchor=" + src.anchor().getClass().getName() + " hidden=" + hiddenView.getClass().getName());
+                + " anchor=" + src.anchor().getClass().getName() + " hidden=" + hiddenView.getClass().getName()
+                + " nav=" + navBottom() + " navStrip=" + (navStrip != null) + " column=" + (column != null)
+                + " columnMargin=" + columnMargin + " columnPadding=" + columnPadding + " columnHeight=" + columnHeight + " pagePadding=" + pagePadding);
         } catch (Throwable ignored) {
         }
     }

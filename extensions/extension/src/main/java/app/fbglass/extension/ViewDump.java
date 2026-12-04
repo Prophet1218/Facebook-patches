@@ -59,6 +59,19 @@ final class ViewDump {
         if (v.getTranslationY() != 0f) sb.append(" ty=").append(v.getTranslationY());
         if (v.isSelected()) sb.append(" SELECTED");
         if (v.isClickable()) sb.append(" clickable");
+        if (depth <= 6) {
+            // how the outer views keep their place: size, margins, padding, insets
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null) {
+                sb.append(" lp=").append(lp.width).append('x').append(lp.height);
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
+                    sb.append(" m=").append(m.topMargin).append('/').append(m.bottomMargin);
+                }
+            }
+            if (v.getPaddingTop() != 0 || v.getPaddingBottom() != 0) sb.append(" p=").append(v.getPaddingTop()).append('/').append(v.getPaddingBottom());
+            if (v.getFitsSystemWindows()) sb.append(" fits");
+        }
         CharSequence cd = v.getContentDescription();
         if (cd != null) sb.append(" \"").append(cd).append('"');
         sb.append('\n');
