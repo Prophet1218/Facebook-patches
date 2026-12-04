@@ -25,3 +25,8 @@ licensed under the GNU General Public License v3: Facebook's main screen
 (com.facebook.katana.activity.FbMainTabActivity), its tab row class
 (com.facebook.navigation.tabbar.ui.TabBarContainerLayout) and the way the whole bar is found
 above that row.
+
+It also includes ideas adapted from HushMessenger (https://github.com/SysAdminDoc/HushMessenger),
+licensed under the GNU General Public License v3: Messenger's home screen
+(com.facebook.messenger.neue.MainActivity) and reading the floating tab bar's tabs through the
+accessibility nodes it gives each tab.

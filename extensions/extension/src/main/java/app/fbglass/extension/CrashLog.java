@@ -50,7 +50,7 @@ final class CrashLog {
             String text = "Facebook glass stage: " + Stage.name(Stage.current(c)) + "\nThread: " + Thread.currentThread().getName() + "\n\n" + stack(t);
             if (Build.VERSION.SDK_INT < 29) return;
             ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, "fbglass_error.txt");
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, c.getPackageName().endsWith("orca") ? "fbglass_messenger_error.txt" : "fbglass_error.txt");
             v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
             v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
             Uri uri = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);

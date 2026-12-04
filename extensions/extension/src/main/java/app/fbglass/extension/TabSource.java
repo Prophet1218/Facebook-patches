@@ -1,0 +1,144 @@
+package app.fbglass.extension;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+/**
+ * An app's own tab bar, as the glass bar sees it: where it is, which tab is selected, a picture of
+ * each tab's icon, and how to open a tab. Each app has its own way of finding one ([Finder]).
+ */
+abstract class TabSource {
+    /** Finds the app's tab bar in a window; null while there is none. */
+    interface Finder {
+        TabSource find(FrameLayout decor);
+    }
+
+    /** The view the tabs sit in: its place says where the bar is and whether it is shown. */
+    abstract View anchor();
+
+    /** The view made invisible while the glass bar stands in for it. */
+    abstract View hidden();
+
+    abstract int count();
+
+    /** The selected tab, or -1 when the bar doesn't say. */
+    abstract int selected();
+
+    /** A picture of tab [i]'s icon, background left out, cropped to what is drawn. */
+    abstract Bitmap snapshot(int i);
+
+    /** Opens tab [i] the way a tap (or a long press) on it does. */
+    abstract void click(int i, boolean longPress);
+
+    /** A name for tab [i] that stays the same between starts (for the stored icons). */
+    abstract String name(int i);
+
+    boolean attached() {
+        return anchor().isAttachedToWindow() && hidden().isAttachedToWindow();
+    }
+
+    // ------------------------------------------------------------------ shared helpers
+
+    /** [full] cropped to its pixels that are drawn. */
+    static Bitmap crop(Bitmap full) {
+        int w = full.getWidth(), h = full.getHeight();
+        int l = w, t = h, r = -1, b = -1;
+        int[] px = new int[w * h];
+        full.getPixels(px, 0, w, 0, 0, w, h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            if (Color.alpha(px[y * w + x]) > 24) {
+                if (x < l) l = x;
+                if (x > r) r = x;
+                if (y < t) t = y;
+                if (y > b) b = y;
+            }
+        }
+        if (r < l || b < t) return full;
+        return Bitmap.createBitmap(full, l, t, r - l + 1, b - t + 1);
+    }
+
+    /** What [tab] draws, without its own background (a press ripple or a highlight), cropped. */
+    static Bitmap drawContent(View tab) {
+        Bitmap full = Bitmap.createBitmap(Math.max(1, tab.getWidth()), Math.max(1, tab.getHeight()), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(full);
+        if (tab instanceof ViewGroup && ((ViewGroup) tab).getChildCount() > 0) {
+            // drawn without touching the tab, so nothing is laid out again
+            ViewGroup g = (ViewGroup) tab;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View ch = g.getChildAt(i);
+                if (ch.getVisibility() != View.VISIBLE || ch.getWidth() == 0) continue;
+                int save = c.save();
+                c.translate(ch.getLeft() - g.getScrollX(), ch.getTop() - g.getScrollY());
+                c.concat(ch.getMatrix());
+                ch.draw(c);
+                c.restoreToCount(save);
+            }
+        } else {
+            Drawable bg = tab.getBackground();
+            if (bg != null) {
+                tab.setBackground(null);
+                try {
+                    tab.draw(c);
+                } finally {
+                    tab.setBackground(bg);
+                }
+            } else {
+                tab.draw(c);
+            }
+        }
+        return crop(full);
+    }
+
+    /**
+     * An icon lifted off a solid background: a pixel keeps its colour and becomes as opaque as it
+     * stands out from the background (brighter on a dark bar, darker on a light one), so the bar's
+     * fill and the selected tab's highlight drop out and the icon and a red badge stay.
+     */
+    static Bitmap keyOut(Bitmap src) {
+        int w = src.getWidth(), h = src.getHeight();
+        int[] px = new int[w * h];
+        src.getPixels(px, 0, w, 0, 0, w, h);
+        // the background: the median brightness along the picture's edge
+        int[] edge = new int[2 * (w + h)];
+        int n = 0;
+        for (int x = 0; x < w; x++) { edge[n++] = value(px[x]); edge[n++] = value(px[(h - 1) * w + x]); }
+        for (int y = 0; y < h; y++) { edge[n++] = value(px[y * w]); edge[n++] = value(px[y * w + w - 1]); }
+        java.util.Arrays.sort(edge, 0, n);
+        int bg = edge[n / 2];
+        boolean dark = bg < 128;
+        // the brightest (dark bar) or darkest (light bar) inner pixels are the icon
+        int far = dark ? 0 : 255;
+        for (int p : px) {
+            int v = value(p);
+            if (dark ? v > far : v < far) far = v;
+        }
+        float span = Math.max(40f, Math.abs(far - bg) - 12f);
+        for (int i = 0; i < px.length; i++) {
+            int p = px[i];
+            int v = value(p);
+            float a = ((dark ? v - bg : bg - v) - 12f) / span;
+            if (Color.red(p) > 170 && Color.red(p) - Color.green(p) > 90) a = 1f;  // a badge
+            a = Math.max(0f, Math.min(1f, a)) * (Color.alpha(p) / 255f);
+            px[i] = Color.argb(Math.round(a * 255), Color.red(p), Color.green(p), Color.blue(p));
+        }
+        return crop(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888));
+    }
+
+    private static int value(int p) {
+        return Math.max(Color.red(p), Math.max(Color.green(p), Color.blue(p)));
+    }
+
+    /** Whether [v] sits inside a scrolling list (a list's row is never a tab bar). */
+    static boolean inList(View v) {
+        for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) {
+            String n = p.getClass().getName();
+            if (n.contains("RecyclerView") || n.endsWith("ListView") || n.endsWith("ScrollView")) return true;
+        }
+        return false;
+    }
+}

@@ -17,4 +17,16 @@ object Constants {
             AppTarget(version = null, isExperimental = true)
         )
     )
+
+    val COMPATIBILITY_MESSENGER = Compatibility(
+        name = "Messenger",
+        packageName = "com.facebook.orca",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x0866FF,
+        targets = listOf(
+            // The version HushMessenger 0.32.0 targets; the patch was made for it.
+            AppTarget(version = "588.1.0.66.98"),
+            AppTarget(version = null, isExperimental = true)
+        )
+    )
 }

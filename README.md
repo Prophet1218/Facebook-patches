@@ -4,8 +4,9 @@ Personal patches for Morphe Manager.
 
 ## ❓ About
 
-Liquid glass patches for Facebook: the same glass tab bar as the Lucent, Iris and Vitra apps.
-Made to be used together with [Hushfacebook](https://github.com/SysAdminDoc/Hushfacebook).
+Liquid glass patches for Facebook and Messenger: the same glass tab bar as the Lucent, Iris and Vitra apps.
+Made to be used together with [Hushfacebook](https://github.com/SysAdminDoc/Hushfacebook) and
+[HushMessenger](https://github.com/SysAdminDoc/HushMessenger).
 
 ### How to use these patches
 
@@ -18,6 +19,9 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
 Patch Facebook with both sources: everything you use from Hushfacebook, plus `Liquid glass tab bar` from here.
 In Hushfacebook's settings turn off `Rounded tab bar` and `Glass tab bar`; this bar takes their place.
 Keep `See-through bars` on, so every page runs under the glass.
+
+Messenger: patch it with HushMessenger plus `Liquid glass tab bar` from here, in the same Morphe Manager as Facebook.
+In HushMessenger's settings turn on `Floating tab bar` (so the chats run under the bar) and leave `See-through tab bar` off.
 
 ## 🩹 Patches list
 

@@ -15,7 +15,7 @@ group = "app.fbglass"
 patches {
     about {
         name = "Facebook Patches"
-        description = "Liquid glass patches for Facebook"
+        description = "Liquid glass patches for Facebook and Messenger"
         source = "git@github.com:Prophet1218/Facebook-patches.git"
         author = "Prophet1218"
         contact = "na"

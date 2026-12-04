@@ -13,14 +13,14 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Writes the screen's view tree to Download/fbglass_facebook_views.txt, so the patch can be tuned
+ * Writes the screen's view tree to Download/fbglass_facebook_views.txt (fbglass_messenger_views.txt for Messenger), so the patch can be tuned
  * to how this Facebook version builds its screen.
  */
 final class ViewDump {
     private ViewDump() {}
 
     static void write(Activity a, View root, String extra) {
-        write(a, root, extra, "fbglass_facebook_views.txt");
+        write(a, root, extra, a.getPackageName().endsWith("orca") ? "fbglass_messenger_views.txt" : "fbglass_facebook_views.txt");
     }
 
     static void write(Activity a, View root, String extra, String fileName) {
