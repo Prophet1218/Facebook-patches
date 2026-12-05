@@ -1,3 +1,9 @@
+## [1.2.2](https://github.com/Prophet1218/Facebook-patches/compare/v1.2.1...v1.2.2) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* open chats keep their own layout above the navigation bar ([e5b91a3](https://github.com/Prophet1218/Facebook-patches/commit/e5b91a3bf0849e4b145313705ab6f04193ea6fa3))
+
 ## [1.2.1](https://github.com/Prophet1218/Facebook-patches/compare/v1.2.0...v1.2.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
