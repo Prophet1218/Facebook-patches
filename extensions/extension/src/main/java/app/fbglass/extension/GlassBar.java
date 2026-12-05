@@ -223,6 +223,8 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
 
     // ------------------------------------------------------------------ the page under the navigation bar
 
+    /** Whether the page was given the bar's room and the navigation bar's (undone off the tab screens). */
+    private boolean outOfWay = false;
     private boolean navColorSaved = false;
     private int navColor;
     private boolean navContrast;
@@ -678,12 +680,24 @@ public final class GlassBar implements ViewTreeObserver.OnPreDrawListener {
             hideDock();
             return;
         }
-        fold();
         // the app hides or slides away its bar on some screens (viewers, scrolling): so do we
         row.getLocationInWindow(loc);
         // half of the row slid off the window's bottom counts as hidden
         boolean onScreen = loc[1] + row.getHeight() * 0.5f < decor.getHeight() - dp(2);
         boolean fbShown = row.isShown() && onScreen && !imeOpen();
+        if (fbShown) {
+            fold();
+            outOfWay = true;
+        } else {
+            // a screen without the tab bar (an open chat): the bar stays invisible, but the page
+            // gets its own layout back, so nothing slides under the navigation bar there
+            if (hiddenView != null && hiddenView.getAlpha() != 0f) hiddenView.setAlpha(0f);
+            if (outOfWay) {
+                outOfWay = false;
+                src.putBack();
+                closeNavBar();
+            }
+        }
         float target = fbShown ? 1f : 0f;
         if (dock.getTag() == null || (Float) dock.getTag() != target) {
             dock.setTag(target);
